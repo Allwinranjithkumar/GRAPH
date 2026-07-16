@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Coimbatore Road-Network Pathfinding — BFS · DFS · Dijkstra</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: 'Segoe UI', system-ui, sans-serif; height: 100vh; display: flex; overflow: hidden; background: #0f172a; }
+
+  #sidebar {
+    width: 330px; min-width: 330px; height: 100vh; overflow-y: auto;
+    background: #0f172a; color: #e2e8f0; padding: 20px; display: flex; flex-direction: column; gap: 14px;
+    box-shadow: 2px 0 12px rgba(0,0,0,.4); z-index: 1000;
+  }
+  #sidebar h1 { font-size: 19px; color: #fff; line-height: 1.3; }
+  #sidebar h1 span { color: #38bdf8; }
+  .sub { font-size: 12px; color: #94a3b8; margin-top: -8px; }
+
+  label { font-size: 12px; font-weight: 600; color: #94a3b8; text-transform: uppercase; letter-spacing: .5px; display: block; margin-bottom: 5px; }
+  select {
+    width: 100%; padding: 9px 10px; border-radius: 8px; border: 1px solid #334155;
+    background: #1e293b; color: #e2e8f0; font-size: 14px; outline: none; cursor: pointer;
+  }
+  select:focus { border-color: #38bdf8; }
+
+  .algo-btns { display: flex; gap: 8px; }
+  .algo-btn {
+    flex: 1; padding: 10px 4px; border-radius: 8px; border: 1px solid #334155;
+    background: #1e293b; color: #cbd5e1; font-size: 13px; font-weight: 600; cursor: pointer; transition: all .15s;
+  }
+  .algo-btn:hover { border-color: #38bdf8; }
+  .algo-btn.active { background: #0284c7; border-color: #38bdf8; color: #fff; }
+
+  .speed-row { display: flex; align-items: center; gap: 10px; }
+  input[type=range] { flex: 1; accent-color: #38bdf8; }
+  .speed-val { font-size: 12px; color: #94a3b8; width: 60px; text-align: right; }
+
+  .run-btns { display: flex; gap: 8px; }
+  #visualizeBtn {
+    flex: 2; padding: 12px; border: none; border-radius: 8px; font-size: 15px; font-weight: 700;
+    background: linear-gradient(135deg, #0ea5e9, #6366f1); color: #fff; cursor: pointer; transition: opacity .15s;
+  }
+  #visualizeBtn:hover { opacity: .88; }
+  #visualizeBtn:disabled { opacity: .45; cursor: not-allowed; }
+  #resetBtn {
+    flex: 1; padding: 12px; border: 1px solid #475569; border-radius: 8px; font-size: 14px; font-weight: 600;
+    background: transparent; color: #cbd5e1; cursor: pointer;
+  }
+  #resetBtn:hover { background: #1e293b; }
+
+  .card { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 12px; }
+  .card h3 { font-size: 12px; color: #94a3b8; text-transform: uppercase; letter-spacing: .5px; margin-bottom: 8px; }
+
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .stat { background: #0f172a; border-radius: 8px; padding: 8px 10px; }
+  .stat .v { font-size: 17px; font-weight: 700; color: #38bdf8; }
+  .stat .k { font-size: 10px; color: #64748b; text-transform: uppercase; margin-top: 2px; }
+
+  .legend { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: #cbd5e1; }
+  .legend div { display: flex; align-items: center; gap: 8px; }
+  .dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
+  .line { width: 22px; height: 4px; border-radius: 2px; display: inline-block; flex-shrink: 0; }
+
+  #pathList { font-size: 12px; color: #a5f3fc; line-height: 1.7; max-height: 110px; overflow-y: auto; }
+  #status { font-size: 13px; color: #fbbf24; min-height: 18px; }
+
+  .cmp-table { width: 100%; border-collapse: collapse; font-size: 11px; }
+  .cmp-table th, .cmp-table td { padding: 4px 5px; text-align: right; border-bottom: 1px solid #334155; }
+  .cmp-table th { color: #64748b; text-transform: uppercase; font-size: 9px; letter-spacing: .4px; }
+  .cmp-table td:first-child, .cmp-table th:first-child { text-align: left; }
+  .cmp-table tr.best td { color: #4ade80; font-weight: 700; }
+  .cmp-table tr.current td:first-child { color: #38bdf8; }
+
+  #map { flex: 1; height: 100vh; z-index: 1; }
+  .node-tip { background: #0f172a; color: #fff; border: 1px solid #38bdf8; border-radius: 6px; font-size: 12px; padding: 3px 8px; }
+</style>
+</head>
+<body>
+
+<div id="sidebar">
+  <h1>🗺️ Coimbatore <span>Road-Network Visualizer</span></h1>
+  <div class="sub">Graph built from <b>real OSM roads</b> — vertices are road junctions, edges follow the actual streets.</div>
+  <div style="font-size:12px">🔁 View: <a href="graph_view.html" style="color:#a78bfa">CBE Graph View</a></div>
+
+  <div>
+    <label>📍 Source</label>
+    <select id="source"></select>
+  </div>
+  <div>
+    <label>🎯 Destination</label>
+    <select id="destination"></select>
+  </div>
+
+  <div>
+    <label>⚙️ Algorithm</label>
+    <div class="algo-btns">
+      <button class="algo-btn active" data-algo="bfs">BFS</button>
+      <button class="algo-btn" data-algo="dfs">DFS</button>
+      <button class="algo-btn" data-algo="dijkstra">Dijkstra</button>
+      <button class="algo-btn" data-algo="astar">A*</button>
+    </div>
+  </div>
+
+  <div>
+    <label>🚀 Animation speed</label>
+    <div class="speed-row">
+      <input type="range" id="speed" min="1" max="60" value="14" step="1">
+      <span class="speed-val" id="speedVal">14 e/tick</span>
+    </div>
+  </div>
+
+  <div class="run-btns">
+    <button id="visualizeBtn" disabled>▶ Visualize</button>
+    <button id="resetBtn">Reset</button>
+  </div>
+
+  <div id="status">⏳ Loading…</div>
+
+  <div class="card">
+    <h3>Results</h3>
+    <div class="stats">
+      <div class="stat"><div class="v" id="statVisited">–</div><div class="k">Junctions explored</div></div>
+      <div class="stat"><div class="v" id="statHops">–</div><div class="k">Path junctions</div></div>
+      <div class="stat"><div class="v" id="statDist">–</div><div class="k">Path distance</div></div>
+      <div class="stat"><div class="v" id="statAlgo">–</div><div class="k">Algorithm</div></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Route</h3>
+    <div id="pathList">Pick source & destination, then hit Visualize.</div>
+  </div>
+
+  <div class="card">
+    <h3>⚔️ Algorithm comparison</h3>
+    <div id="compare" style="font-size:11px;color:#94a3b8">Runs all 4 algorithms after each visualization.</div>
+  </div>
+
+  <div class="card">
+    <h3>Legend</h3>
+    <div class="legend">
+      <div><span class="dot" style="background:#22c55e"></span> Source</div>
+      <div><span class="dot" style="background:#ef4444"></span> Destination</div>
+      <div><span class="line" style="background:#f59e0b"></span> Roads explored</div>
+      <div><span class="line" style="background:#22d3ee"></span> Final route (on real roads)</div>
+      <div><span class="line" style="background:#475569"></span> Road network graph</div>
+    </div>
+  </div>
+
+  <div class="card" style="font-size:11px;color:#64748b" id="graphInfo">Graph: loading…</div>
+</div>
+
+<div id="map"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="graph.js"></script>
+<script>
+// ---------------- Named places (used only for source/destination pickers) ----------------
+const PLACES = [
+  { id: 'gandhipuram',    name: 'Gandhipuram',           lat: 11.0183, lng: 76.9565 },
+  { id: 'railway',        name: 'Coimbatore Junction',   lat: 10.9971, lng: 76.9675 },
+  { id: 'townhall',       name: 'Town Hall',             lat: 10.9938, lng: 76.9612 },
+  { id: 'ukkadam',        name: 'Ukkadam',               lat: 10.9880, lng: 76.9585 },
+  { id: 'rspuram',        name: 'R.S. Puram',            lat: 11.0043, lng: 76.9480 },
+  { id: 'saibaba',        name: 'Saibaba Colony',        lat: 11.0250, lng: 76.9440 },
+  { id: 'racecourse',     name: 'Race Course',           lat: 10.9997, lng: 76.9762 },
+  { id: 'lakshmimills',   name: 'Lakshmi Mills',         lat: 11.0110, lng: 76.9740 },
+  { id: 'peelamedu',      name: 'Peelamedu',             lat: 11.0250, lng: 77.0000 },
+  { id: 'psgtech',        name: 'PSG Tech',              lat: 11.0246, lng: 77.0060 },
+  { id: 'hopecollege',    name: 'Hope College',          lat: 11.0329, lng: 77.0177 },
+  { id: 'airport',        name: 'Coimbatore Airport',    lat: 11.0300, lng: 77.0434 },
+  { id: 'singanallur',    name: 'Singanallur',           lat: 11.0004, lng: 77.0285 },
+  { id: 'ondipudur',      name: 'Ondipudur',             lat: 10.9990, lng: 77.0480 },
+  { id: 'ramanathapuram', name: 'Ramanathapuram',        lat: 10.9930, lng: 76.9770 },
+  { id: 'podanur',        name: 'Podanur',               lat: 10.9720, lng: 76.9700 },
+  { id: 'kuniyamuthur',   name: 'Kuniyamuthur',          lat: 10.9640, lng: 76.9520 },
+  { id: 'kovaipudur',     name: 'Kovaipudur',            lat: 10.9430, lng: 76.9380 },
+  { id: 'eachanari',      name: 'Eachanari',             lat: 10.9370, lng: 76.9770 },
+  { id: 'perur',          name: 'Perur',                 lat: 10.9760, lng: 76.9140 },
+  { id: 'selvapuram',     name: 'Selvapuram',            lat: 10.9880, lng: 76.9430 },
+  { id: 'vadavalli',      name: 'Vadavalli',             lat: 11.0250, lng: 76.9050 },
+  { id: 'bharathiar',     name: 'Bharathiar University', lat: 11.0380, lng: 76.8790 },
+  { id: 'marudhamalai',   name: 'Marudhamalai',          lat: 11.0460, lng: 76.8570 },
+  { id: 'kavundampalayam',name: 'Kavundampalayam',       lat: 11.0400, lng: 76.9450 },
+  { id: 'thudiyalur',     name: 'Thudiyalur',            lat: 11.0730, lng: 76.9440 },
+  { id: 'ganapathy',      name: 'Ganapathy',             lat: 11.0400, lng: 76.9660 },
+  { id: 'saravanampatti', name: 'Saravanampatti',        lat: 11.0770, lng: 77.0000 },
+  { id: 'vilankurichi',   name: 'Vilankurichi',          lat: 11.0560, lng: 77.0060 },
+  { id: 'kalapatti',      name: 'Kalapatti',             lat: 11.0560, lng: 77.0340 },
+];
+const placeById = Object.fromEntries(PLACES.map(p => [p.id, p]));
+
+function haversine(aLat, aLng, bLat, bLng) { // km
+  const R = 6371, rad = d => d * Math.PI / 180;
+  const dLat = rad(bLat - aLat), dLng = rad(bLng - aLng);
+  const h = Math.sin(dLat/2)**2 + Math.cos(rad(aLat)) * Math.cos(rad(bLat)) * Math.sin(dLng/2)**2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+
+// ---------------- Road graph (preprocessed from OpenStreetMap, loaded from graph.js) ----------------
+// verts[i] = [lat, lng]  (real road junctions / way endpoints)
+// edges[k] = { a, b, w(km), geom: [[lat,lng],...] }  (geometry follows the real road)
+// adj[i]   = [{ to, ei }]
+let verts = [], edges = [], adj = [];
+
+// Fallback: straight lines between named places (used only if Overpass is unreachable)
+function buildFallbackGraph() {
+  const E = [['gandhipuram','railway'],['gandhipuram','rspuram'],['gandhipuram','saibaba'],['gandhipuram','ganapathy'],
+    ['gandhipuram','lakshmimills'],['gandhipuram','townhall'],['railway','townhall'],['railway','racecourse'],
+    ['townhall','ukkadam'],['townhall','rspuram'],['ukkadam','selvapuram'],['ukkadam','kuniyamuthur'],['ukkadam','podanur'],
+    ['selvapuram','perur'],['selvapuram','rspuram'],['rspuram','saibaba'],['rspuram','vadavalli'],['saibaba','kavundampalayam'],
+    ['saibaba','vadavalli'],['kavundampalayam','thudiyalur'],['kavundampalayam','ganapathy'],['thudiyalur','saravanampatti'],
+    ['ganapathy','vilankurichi'],['ganapathy','saravanampatti'],['saravanampatti','vilankurichi'],['saravanampatti','kalapatti'],
+    ['vilankurichi','peelamedu'],['kalapatti','airport'],['lakshmimills','racecourse'],['lakshmimills','peelamedu'],
+    ['racecourse','ramanathapuram'],['ramanathapuram','singanallur'],['ramanathapuram','podanur'],['peelamedu','psgtech'],
+    ['peelamedu','singanallur'],['psgtech','hopecollege'],['hopecollege','airport'],['hopecollege','singanallur'],
+    ['singanallur','ondipudur'],['ondipudur','airport'],['kuniyamuthur','kovaipudur'],['kuniyamuthur','podanur'],
+    ['kuniyamuthur','eachanari'],['podanur','eachanari'],['perur','vadavalli'],['vadavalli','bharathiar'],['bharathiar','marudhamalai']];
+  const idx = Object.fromEntries(PLACES.map((p, i) => [p.id, i]));
+  verts = PLACES.map(p => [p.lat, p.lng]);
+  edges = E.map(([u, v]) => {
+    const a = idx[u], b = idx[v];
+    return { a, b, w: haversine(verts[a][0], verts[a][1], verts[b][0], verts[b][1]), geom: [verts[a], verts[b]] };
+  });
+  adj = verts.map(() => []);
+  edges.forEach((e, ei) => { adj[e.a].push({ to: e.b, ei }); adj[e.b].push({ to: e.a, ei }); });
+}
+
+function nearestVertex(lat, lng) {
+  let best = 0, bd = Infinity;
+  for (let i = 0; i < verts.length; i++) {
+    const d = haversine(lat, lng, verts[i][0], verts[i][1]);
+    if (d < bd) { bd = d; best = i; }
+  }
+  return best;
+}
+
+// ---------------- Algorithms on the road graph (steps = visited edges, in order) ----------------
+function runBFS(src, dst) {
+  const parentE = new Array(verts.length).fill(-1);
+  const visited = new Uint8Array(verts.length);
+  const steps = [], q = [src];
+  visited[src] = 1;
+  let qi = 0;
+  while (qi < q.length) {
+    const u = q[qi++];
+    if (parentE[u] !== -1) steps.push(parentE[u]);
+    if (u === dst) break;
+    for (const { to, ei } of adj[u]) {
+      if (!visited[to]) { visited[to] = 1; parentE[to] = ei; q.push(to); }
+    }
+  }
+  return { steps, parentE };
+}
+
+function runDFS(src, dst) {
+  const parentE = new Array(verts.length).fill(-1);
+  const visited = new Uint8Array(verts.length);
+  const steps = [], stack = [[src, -1]];
+  while (stack.length) {
+    const [u, viaE] = stack.pop();
+    if (visited[u]) continue;
+    visited[u] = 1;
+    if (viaE !== -1) { parentE[u] = viaE; steps.push(viaE); }
+    if (u === dst) break;
+    for (let i = adj[u].length - 1; i >= 0; i--) {
+      const { to, ei } = adj[u][i];
+      if (!visited[to]) stack.push([to, ei]);
+    }
+  }
+  return { steps, parentE };
+}
+
+function runDijkstra(src, dst) {
+  const parentE = new Array(verts.length).fill(-1);
+  const dist = new Float64Array(verts.length).fill(Infinity);
+  const done = new Uint8Array(verts.length);
+  dist[src] = 0;
+  // binary min-heap of [dist, vertex]
+  const heap = [[0, src]];
+  const push = it => { heap.push(it); let i = heap.length - 1;
+    while (i > 0) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
+  const pop = () => { const top = heap[0], last = heap.pop();
+    if (heap.length) { heap[0] = last; let i = 0;
+      while (true) { const l = 2*i+1, r = l+1; let m = i;
+        if (l < heap.length && heap[l][0] < heap[m][0]) m = l;
+        if (r < heap.length && heap[r][0] < heap[m][0]) m = r;
+        if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } }
+    return top; };
+  const steps = [];
+  while (heap.length) {
+    const [d, u] = pop();
+    if (done[u]) continue;
+    done[u] = 1;
+    if (parentE[u] !== -1) steps.push(parentE[u]);
+    if (u === dst) break;
+    for (const { to, ei } of adj[u]) {
+      const nd = d + edges[ei].w;
+      if (!done[to] && nd < dist[to]) { dist[to] = nd; parentE[to] = ei; push([nd, to]); }
+    }
+  }
+  return { steps, parentE };
+}
+
+function runAStar(src, dst) {
+  const parentE = new Array(verts.length).fill(-1);
+  const g = new Float64Array(verts.length).fill(Infinity);
+  const done = new Uint8Array(verts.length);
+  g[src] = 0;
+  const h = i => haversine(verts[i][0], verts[i][1], verts[dst][0], verts[dst][1]);
+  // binary min-heap of [f = g + h, vertex]
+  const heap = [[h(src), src]];
+  const push = it => { heap.push(it); let i = heap.length - 1;
+    while (i > 0) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
+  const pop = () => { const top = heap[0], last = heap.pop();
+    if (heap.length) { heap[0] = last; let i = 0;
+      while (true) { const l = 2*i+1, r = l+1; let m = i;
+        if (l < heap.length && heap[l][0] < heap[m][0]) m = l;
+        if (r < heap.length && heap[r][0] < heap[m][0]) m = r;
+        if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } }
+    return top; };
+  const steps = [];
+  while (heap.length) {
+    const [, u] = pop();
+    if (done[u]) continue;
+    done[u] = 1;
+    if (parentE[u] !== -1) steps.push(parentE[u]);
+    if (u === dst) break;
+    for (const { to, ei } of adj[u]) {
+      const ng = g[u] + edges[ei].w;
+      if (!done[to] && ng < g[to]) { g[to] = ng; parentE[to] = ei; push([ng + h(to), to]); }
+    }
+  }
+  return { steps, parentE };
+}
+
+function buildPath(parentE, src, dst) {
+  if (parentE[dst] === -1 && dst !== src) return null;
+  const pathEdges = [];
+  let cur = dst;
+  while (cur !== src) {
+    const ei = parentE[cur];
+    if (ei === -1) return null;
+    pathEdges.push(ei);
+    const e = edges[ei];
+    cur = (e.a === cur) ? e.b : e.a;
+    if (pathEdges.length > edges.length) return null; // safety
+  }
+  return pathEdges.reverse();
+}
+
+// ---------------- Map ----------------
+const map = L.map('map', { preferCanvas: true }).setView([11.014, 76.965], 12);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  maxZoom: 18, attribution: '&copy; OpenStreetMap contributors'
+}).addTo(map);
+const canvas = L.canvas({ padding: 0.3 });
+
+let baseLayers = [], animLayers = [], markerBySel = {};
+function drawBaseNetwork() {
+  baseLayers.forEach(l => map.removeLayer(l));
+  baseLayers = edges.map(e =>
+    L.polyline(e.geom, { renderer: canvas, color: '#475569', weight: 2, opacity: .65 }).addTo(map));
+}
+
+PLACES.forEach(p => {
+  L.circleMarker([p.lat, p.lng], { renderer: canvas, radius: 5, color: '#0f172a', weight: 1, fillColor: '#94a3b8', fillOpacity: 1 })
+    .addTo(map).bindTooltip(p.name, { className: 'node-tip', direction: 'top', offset: [0, -8] });
+});
+
+// ---------------- UI ----------------
+const srcSel = document.getElementById('source');
+const dstSel = document.getElementById('destination');
+[...PLACES].sort((a, b) => a.name.localeCompare(b.name)).forEach(p => {
+  srcSel.add(new Option(p.name, p.id));
+  dstSel.add(new Option(p.name, p.id));
+});
+srcSel.value = 'gandhipuram';
+dstSel.value = 'airport';
+
+let algo = 'bfs';
+document.querySelectorAll('.algo-btn').forEach(btn => {
+  btn.onclick = () => {
+    document.querySelectorAll('.algo-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    algo = btn.dataset.algo;
+  };
+});
+
+const speedInput = document.getElementById('speed');
+speedInput.oninput = () => document.getElementById('speedVal').textContent = speedInput.value + ' e/tick';
+
+let running = false, timers = [], graphReady = false;
+
+function setEndpointMarkers() {
+  Object.values(markerBySel).forEach(m => map.removeLayer(m));
+  markerBySel = {};
+  const s = placeById[srcSel.value], d = placeById[dstSel.value];
+  markerBySel.src = L.circleMarker([s.lat, s.lng], { radius: 10, color: '#0f172a', weight: 2, fillColor: '#22c55e', fillOpacity: 1 }).addTo(map);
+  markerBySel.dst = L.circleMarker([d.lat, d.lng], { radius: 10, color: '#0f172a', weight: 2, fillColor: '#ef4444', fillOpacity: 1 }).addTo(map);
+}
+
+function clearAnimation() {
+  timers.forEach(t => { if (t && t.raf) cancelAnimationFrame(t.raf); else clearInterval(t); });
+  timers = [];
+  animLayers.forEach(l => map.removeLayer(l));
+  animLayers = [];
+  running = false;
+  document.getElementById('visualizeBtn').disabled = !graphReady;
+  ['statVisited','statHops','statDist','statAlgo'].forEach(id => document.getElementById(id).textContent = '–');
+  document.getElementById('pathList').textContent = 'Pick source & destination, then hit Visualize.';
+  document.getElementById('compare').innerHTML = 'Runs all 4 algorithms after each visualization.';
+  document.getElementById('status').textContent = graphReady ? '' : '⏳ Loading…';
+}
+
+function placesAlongPath(pathVerts) {
+  // list named places lying within ~350 m of the route, in travel order
+  const hits = [];
+  for (const p of PLACES) {
+    let bestD = Infinity, bestI = -1;
+    pathVerts.forEach((v, i) => {
+      const d = haversine(p.lat, p.lng, verts[v][0], verts[v][1]);
+      if (d < bestD) { bestD = d; bestI = i; }
+    });
+    if (bestD < 0.35) hits.push({ name: p.name, i: bestI });
+  }
+  hits.sort((a, b) => a.i - b.i);
+  return hits.map(h => h.name);
+}
+
+function visualize() {
+  if (running || !graphReady) return;
+  const sp = placeById[srcSel.value], dp = placeById[dstSel.value];
+  if (sp.id === dp.id) { document.getElementById('status').textContent = '⚠️ Source and destination must differ.'; return; }
+  clearAnimation();
+  running = true;
+  document.getElementById('visualizeBtn').disabled = true;
+
+  const src = nearestVertex(sp.lat, sp.lng);
+  const dst = nearestVertex(dp.lat, dp.lng);
+  const names = { bfs: 'BFS', dfs: 'DFS', dijkstra: 'Dijkstra', astar: 'A*' };
+  document.getElementById('statAlgo').textContent = names[algo];
+  document.getElementById('status').textContent = '🔍 Exploring real roads…';
+
+  const ALGOS = { bfs: runBFS, dfs: runDFS, dijkstra: runDijkstra, astar: runAStar };
+  const { steps, parentE } = ALGOS[algo](src, dst);
+  const pathEdges = buildPath(parentE, src, dst);
+
+  // animate exploration: draw `perTick` road edges every animation frame (~60fps, smooth)
+  let i = 0;
+  let rafId;
+  const explore = () => {
+    const perTick = +speedInput.value;
+    for (let k = 0; k < perTick && i < steps.length; k++, i++) {
+      animLayers.push(L.polyline(edges[steps[i]].geom,
+        { renderer: canvas, color: '#f59e0b', weight: 3, opacity: .8 }).addTo(map));
+    }
+    document.getElementById('statVisited').textContent = i + 1;
+    if (i < steps.length) {
+      rafId = requestAnimationFrame(explore);
+      timers[0] = { raf: rafId };
+    } else {
+      drawFinalPath(pathEdges, src, dst);
+    }
+  };
+  timers.push({ raf: requestAnimationFrame(explore) });
+}
+
+function runComparison(src, dst) {
+  const ALGOS = [['BFS', runBFS], ['DFS', runDFS], ['Dijkstra', runDijkstra], ['A*', runAStar]];
+  const names = { bfs: 'BFS', dfs: 'DFS', dijkstra: 'Dijkstra', astar: 'A*' };
+  const rows = ALGOS.map(([name, fn]) => {
+    const t0 = performance.now();
+    const { steps, parentE } = fn(src, dst);
+    const ms = performance.now() - t0;
+    const pe = buildPath(parentE, src, dst);
+    let dist = 0;
+    if (pe) for (const ei of pe) dist += edges[ei].w;
+    return { name, explored: steps.length + 1, dist, hops: pe ? pe.length : 0, ms };
+  });
+  const bestDist = Math.min(...rows.filter(r => r.dist > 0).map(r => r.dist));
+  document.getElementById('compare').innerHTML = `
+    <table class="cmp-table">
+      <tr><th>Algo</th><th>Explored</th><th>Dist (km)</th><th>Time</th></tr>
+      ${rows.map(r => `
+        <tr class="${Math.abs(r.dist - bestDist) < 0.005 ? 'best' : ''} ${r.name === names[algo] ? 'current' : ''}">
+          <td>${r.name}${r.name === names[algo] ? ' ◀' : ''}</td>
+          <td>${r.explored.toLocaleString()}</td>
+          <td>${r.dist ? r.dist.toFixed(2) : '—'}</td>
+          <td>${r.ms.toFixed(1)} ms</td>
+        </tr>`).join('')}
+    </table>
+    <div style="margin-top:6px;font-size:10px;color:#64748b">Green = shortest distance. Fewer explored = more efficient search.</div>`;
+}
+
+function drawFinalPath(pathEdges, src, dst) {
+  if (!pathEdges) {
+    document.getElementById('status').textContent = '❌ No route found!';
+    running = false; document.getElementById('visualizeBtn').disabled = false;
+    return;
+  }
+  // ordered vertex list + total distance
+  const pathVerts = [src];
+  let total = 0, cur = src;
+  for (const ei of pathEdges) {
+    const e = edges[ei];
+    cur = (e.a === cur) ? e.b : e.a;
+    pathVerts.push(cur);
+    total += e.w;
+  }
+
+  let j = 0;
+  const draw = () => {
+    for (let k = 0; k < 2 && j < pathEdges.length; k++, j++) {
+      const e = edges[pathEdges[j]];
+      animLayers.push(L.polyline(e.geom, { color: '#22d3ee', weight: 6, opacity: .95 }).addTo(map));
+    }
+    if (j < pathEdges.length) {
+      timers.push({ raf: requestAnimationFrame(draw) });
+    } else {
+      document.getElementById('status').textContent = '✅ Route found — following real roads!';
+      document.getElementById('statHops').textContent = pathVerts.length;
+      document.getElementById('statDist').textContent = total.toFixed(2) + ' km';
+      const via = placesAlongPath(pathVerts);
+      document.getElementById('pathList').innerHTML = via.length
+        ? via.join(' <span style="color:#38bdf8">→</span> ')
+        : `${placeById[srcSel.value].name} <span style="color:#38bdf8">→</span> ${placeById[dstSel.value].name}`;
+      running = false;
+      document.getElementById('visualizeBtn').disabled = false;
+      runComparison(src, dst);
+    }
+  };
+  timers.push({ raf: requestAnimationFrame(draw) });
+}
+
+document.getElementById('visualizeBtn').onclick = visualize;
+document.getElementById('resetBtn').onclick = clearAnimation;
+srcSel.onchange = () => { clearAnimation(); setEndpointMarkers(); };
+dstSel.onchange = () => { clearAnimation(); setEndpointMarkers(); };
+setEndpointMarkers();
+
+// ---------------- Boot: load road graph from local graph.js (no network needed) ----------------
+(() => {
+  const status = document.getElementById('status');
+  if (typeof ROAD_GRAPH !== 'undefined') {
+    verts = ROAD_GRAPH.verts;
+    edges = ROAD_GRAPH.edges.map(e => ({ a: e[0], b: e[1], w: e[2], geom: e[3] }));
+    adj = verts.map(() => []);
+    edges.forEach((e, ei) => { adj[e.a].push({ to: e.b, ei }); adj[e.b].push({ to: e.a, ei }); });
+    document.getElementById('graphInfo').textContent =
+      `Graph: ${verts.length.toLocaleString()} road junctions (vertices) · ${edges.length.toLocaleString()} road segments (edges) — real OpenStreetMap roads (local file)`;
+  } else {
+    buildFallbackGraph();
+    document.getElementById('graphInfo').textContent =
+      'Graph: FALLBACK (straight lines) — graph.js not found next to index.html.';
+  }
+  drawBaseNetwork();
+  graphReady = true;
+  document.getElementById('visualizeBtn').disabled = false;
+  status.textContent = '✅ Road network ready. Hit Visualize!';
+})();
+</script>
+</body>
+</html>

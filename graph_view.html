@@ -1,0 +1,647 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Coimbatore Graph View — BFS · DFS · Dijkstra</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: 'Segoe UI', system-ui, sans-serif; height: 100vh; display: flex; overflow: hidden; background: #0b1120; }
+
+  #sidebar {
+    width: 330px; min-width: 330px; height: 100vh; overflow-y: auto;
+    background: #0f172a; color: #e2e8f0; padding: 20px; display: flex; flex-direction: column; gap: 14px;
+    box-shadow: 2px 0 12px rgba(0,0,0,.4); z-index: 10;
+  }
+  #sidebar h1 { font-size: 19px; color: #fff; line-height: 1.3; }
+  #sidebar h1 span { color: #a78bfa; }
+  .sub { font-size: 12px; color: #94a3b8; margin-top: -8px; }
+  .citylink { font-size: 12px; }
+  .citylink a { color: #38bdf8; }
+
+  label { font-size: 12px; font-weight: 600; color: #94a3b8; text-transform: uppercase; letter-spacing: .5px; display: block; margin-bottom: 5px; }
+  select {
+    width: 100%; padding: 9px 10px; border-radius: 8px; border: 1px solid #334155;
+    background: #1e293b; color: #e2e8f0; font-size: 14px; outline: none; cursor: pointer;
+  }
+  select:focus { border-color: #a78bfa; }
+
+  .algo-btns { display: flex; gap: 8px; }
+  .algo-btn {
+    flex: 1; padding: 10px 4px; border-radius: 8px; border: 1px solid #334155;
+    background: #1e293b; color: #cbd5e1; font-size: 13px; font-weight: 600; cursor: pointer; transition: all .15s;
+  }
+  .algo-btn:hover { border-color: #a78bfa; }
+  .algo-btn.active { background: #7c3aed; border-color: #a78bfa; color: #fff; }
+
+  .speed-row { display: flex; align-items: center; gap: 10px; }
+  input[type=range] { flex: 1; accent-color: #a78bfa; }
+  .speed-val { font-size: 12px; color: #94a3b8; width: 58px; text-align: right; }
+
+  .run-btns { display: flex; gap: 8px; }
+  #visualizeBtn {
+    flex: 2; padding: 12px; border: none; border-radius: 8px; font-size: 15px; font-weight: 700;
+    background: linear-gradient(135deg, #8b5cf6, #ec4899); color: #fff; cursor: pointer; transition: opacity .15s;
+  }
+  #visualizeBtn:hover { opacity: .88; }
+  #visualizeBtn:disabled { opacity: .45; cursor: not-allowed; }
+  #resetBtn {
+    flex: 1; padding: 12px; border: 1px solid #475569; border-radius: 8px; font-size: 14px; font-weight: 600;
+    background: transparent; color: #cbd5e1; cursor: pointer;
+  }
+  #resetBtn:hover { background: #1e293b; }
+
+  .card { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 12px; }
+  .card h3 { font-size: 12px; color: #94a3b8; text-transform: uppercase; letter-spacing: .5px; margin-bottom: 8px; }
+
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .stat { background: #0f172a; border-radius: 8px; padding: 8px 10px; }
+  .stat .v { font-size: 17px; font-weight: 700; color: #a78bfa; }
+  .stat .k { font-size: 10px; color: #64748b; text-transform: uppercase; margin-top: 2px; }
+
+  .legend { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: #cbd5e1; }
+  .legend div { display: flex; align-items: center; gap: 8px; }
+  .dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
+  .line { width: 22px; height: 4px; border-radius: 2px; display: inline-block; flex-shrink: 0; }
+
+  #frontier { font-size: 12px; color: #fbbf24; line-height: 1.6; max-height: 80px; overflow-y: auto; font-family: Consolas, monospace; }
+  #pathList { font-size: 12px; color: #c4b5fd; line-height: 1.7; max-height: 110px; overflow-y: auto; }
+  #status { font-size: 13px; color: #fbbf24; min-height: 18px; }
+  .hint { font-size: 11px; color: #64748b; }
+
+  .cmp-table { width: 100%; border-collapse: collapse; font-size: 11px; }
+  .cmp-table th, .cmp-table td { padding: 4px 5px; text-align: right; border-bottom: 1px solid #334155; }
+  .cmp-table th { color: #64748b; text-transform: uppercase; font-size: 9px; letter-spacing: .4px; }
+  .cmp-table td:first-child, .cmp-table th:first-child { text-align: left; }
+  .cmp-table tr.best td { color: #4ade80; font-weight: 700; }
+  .cmp-table tr.current td:first-child { color: #a78bfa; }
+
+  #graphArea { flex: 1; height: 100vh; position: relative; }
+  svg { width: 100%; height: 100%; display: block; }
+
+  .edge { stroke: #334155; stroke-width: 2; transition: stroke .35s ease, stroke-width .35s ease; }
+  .edge.explored { stroke: #f59e0b; stroke-width: 3.5; animation: drawIn .4s ease; }
+  .edge.path { stroke: #22d3ee; stroke-width: 6; filter: drop-shadow(0 0 6px #22d3ee); animation: drawIn .45s ease; }
+  @keyframes drawIn { from { stroke-dasharray: 400; stroke-dashoffset: 400; } to { stroke-dasharray: 400; stroke-dashoffset: 0; } }
+  .wlabel { fill: #64748b; font-size: 10px; text-anchor: middle; pointer-events: none; font-family: Consolas, monospace; transition: fill .3s ease; }
+  .wlabel.explored { fill: #fbbf24; font-weight: bold; }
+  .wlabel.path { fill: #67e8f9; font-weight: bold; font-size: 11px; }
+
+  .node circle { fill: #475569; stroke: #0b1120; stroke-width: 2; transition: fill .3s ease; cursor: grab; }
+  .node.visited circle { fill: #f59e0b; animation: pop .35s cubic-bezier(.34,1.56,.64,1); }
+  .node.frontier circle { fill: #fde047; animation: pulse 1.2s ease-in-out infinite; }
+  .node.path circle { fill: #22d3ee; filter: drop-shadow(0 0 8px #22d3ee); animation: pop .4s cubic-bezier(.34,1.56,.64,1); }
+  .node.src circle { fill: #22c55e; filter: drop-shadow(0 0 8px #22c55e); }
+  .node.dst circle { fill: #ef4444; filter: drop-shadow(0 0 8px #ef4444); }
+  @keyframes pop { 0% { r: 13; } 50% { r: 18; } 100% { r: 13; } }
+  @keyframes pulse { 0%, 100% { r: 13; } 50% { r: 16; } }
+  .node text { fill: #cbd5e1; font-size: 11px; text-anchor: middle; pointer-events: none; font-weight: 600; }
+  .node .dv { fill: #fbbf24; font-size: 10px; font-family: Consolas, monospace; }
+</style>
+</head>
+<body>
+
+<div id="sidebar">
+  <h1>🕸️ Coimbatore <span>Graph View</span></h1>
+  <div class="sub">Major areas as <b>vertices</b>, connecting roads as <b>weighted edges</b> (weights = real road distance in km).</div>
+  <div class="citylink">🔁 View: <a href="index.html">CBE Map</a></div>
+
+  <div>
+    <label>📍 Source</label>
+    <select id="source"></select>
+  </div>
+  <div>
+    <label>🎯 Destination</label>
+    <select id="destination"></select>
+  </div>
+
+  <div>
+    <label>⚙️ Algorithm</label>
+    <div class="algo-btns">
+      <button class="algo-btn active" data-algo="bfs">BFS</button>
+      <button class="algo-btn" data-algo="dfs">DFS</button>
+      <button class="algo-btn" data-algo="dijkstra">Dijkstra</button>
+      <button class="algo-btn" data-algo="astar">A*</button>
+    </div>
+  </div>
+
+  <div>
+    <label>🚀 Animation speed</label>
+    <div class="speed-row">
+      <input type="range" id="speed" min="60" max="1000" value="220" step="20">
+      <span class="speed-val" id="speedVal">220 ms</span>
+    </div>
+  </div>
+
+  <div class="run-btns">
+    <button id="visualizeBtn">▶ Visualize</button>
+    <button id="resetBtn">Reset</button>
+  </div>
+
+  <div id="status"></div>
+
+  <div class="card">
+    <h3 id="frontierTitle">Queue (FIFO)</h3>
+    <div id="frontier">–</div>
+  </div>
+
+  <div class="card">
+    <h3>Results</h3>
+    <div class="stats">
+      <div class="stat"><div class="v" id="statVisited">–</div><div class="k">Nodes explored</div></div>
+      <div class="stat"><div class="v" id="statHops">–</div><div class="k">Path stops</div></div>
+      <div class="stat"><div class="v" id="statDist">–</div><div class="k">Path distance</div></div>
+      <div class="stat"><div class="v" id="statAlgo">–</div><div class="k">Algorithm</div></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Route</h3>
+    <div id="pathList">Pick source & destination, then hit Visualize.</div>
+  </div>
+
+  <div class="card">
+    <h3>⚔️ Algorithm comparison</h3>
+    <div id="compare" style="font-size:11px;color:#94a3b8">Runs all 4 algorithms after each visualization.</div>
+  </div>
+
+  <div class="card">
+    <h3>Legend</h3>
+    <div class="legend">
+      <div><span class="dot" style="background:#22c55e"></span> Source</div>
+      <div><span class="dot" style="background:#ef4444"></span> Destination</div>
+      <div><span class="dot" style="background:#fde047"></span> In queue / stack (frontier)</div>
+      <div><span class="dot" style="background:#f59e0b"></span> Visited</div>
+      <div><span class="dot" style="background:#22d3ee"></span> Final path</div>
+      <div><span class="line" style="background:#334155"></span> Road (edge, labeled km)</div>
+    </div>
+  </div>
+
+  <div class="hint">💡 Drag nodes to rearrange the graph. Layout follows real geography (north = up). Dijkstra shows distance-so-far under each node; A* shows f = g + h (distance so far + straight-line estimate to goal).</div>
+</div>
+
+<div id="graphArea"><svg id="svg"></svg></div>
+
+<script>
+// ---------------- Graph: 30 major areas, edges weighted by REAL road distance (km) ----------------
+const NODES = [
+  { id: 'gandhipuram',    name: 'Gandhipuram',     lat: 11.0183, lng: 76.9565 },
+  { id: 'railway',        name: 'CBE Junction',    lat: 10.9971, lng: 76.9675 },
+  { id: 'townhall',       name: 'Town Hall',       lat: 10.9938, lng: 76.9612 },
+  { id: 'ukkadam',        name: 'Ukkadam',         lat: 10.9880, lng: 76.9585 },
+  { id: 'rspuram',        name: 'R.S. Puram',      lat: 11.0043, lng: 76.9480 },
+  { id: 'saibaba',        name: 'Saibaba Colony',  lat: 11.0250, lng: 76.9440 },
+  { id: 'racecourse',     name: 'Race Course',     lat: 10.9997, lng: 76.9762 },
+  { id: 'lakshmimills',   name: 'Lakshmi Mills',   lat: 11.0110, lng: 76.9740 },
+  { id: 'peelamedu',      name: 'Peelamedu',       lat: 11.0250, lng: 77.0000 },
+  { id: 'psgtech',        name: 'PSG Tech',        lat: 11.0246, lng: 77.0060 },
+  { id: 'hopecollege',    name: 'Hope College',    lat: 11.0329, lng: 77.0177 },
+  { id: 'airport',        name: 'Airport',         lat: 11.0300, lng: 77.0434 },
+  { id: 'singanallur',    name: 'Singanallur',     lat: 11.0004, lng: 77.0285 },
+  { id: 'ondipudur',      name: 'Ondipudur',       lat: 10.9990, lng: 77.0480 },
+  { id: 'ramanathapuram', name: 'Ramanathapuram',  lat: 10.9930, lng: 76.9770 },
+  { id: 'podanur',        name: 'Podanur',         lat: 10.9720, lng: 76.9700 },
+  { id: 'kuniyamuthur',   name: 'Kuniyamuthur',    lat: 10.9640, lng: 76.9520 },
+  { id: 'kovaipudur',     name: 'Kovaipudur',      lat: 10.9430, lng: 76.9380 },
+  { id: 'eachanari',      name: 'Eachanari',       lat: 10.9370, lng: 76.9770 },
+  { id: 'perur',          name: 'Perur',           lat: 10.9760, lng: 76.9140 },
+  { id: 'selvapuram',     name: 'Selvapuram',      lat: 10.9880, lng: 76.9430 },
+  { id: 'vadavalli',      name: 'Vadavalli',       lat: 11.0250, lng: 76.9050 },
+  { id: 'bharathiar',     name: 'Bharathiar Univ', lat: 11.0380, lng: 76.8790 },
+  { id: 'marudhamalai',   name: 'Marudhamalai',    lat: 11.0460, lng: 76.8570 },
+  { id: 'kavundampalayam',name: 'Kavundampalayam', lat: 11.0400, lng: 76.9450 },
+  { id: 'thudiyalur',     name: 'Thudiyalur',      lat: 11.0730, lng: 76.9440 },
+  { id: 'ganapathy',      name: 'Ganapathy',       lat: 11.0400, lng: 76.9660 },
+  { id: 'saravanampatti', name: 'Saravanampatti',  lat: 11.0770, lng: 77.0000 },
+  { id: 'vilankurichi',   name: 'Vilankurichi',    lat: 11.0560, lng: 77.0060 },
+  { id: 'kalapatti',      name: 'Kalapatti',       lat: 11.0560, lng: 77.0340 },
+];
+
+// weights = shortest ROAD distance (km) computed with Dijkstra on the full OSM road network
+const EDGES = [
+  ['gandhipuram','railway',4.01],['gandhipuram','rspuram',3.51],['gandhipuram','saibaba',2.75],
+  ['gandhipuram','ganapathy',2.37],['gandhipuram','lakshmimills',3.41],['gandhipuram','townhall',3.78],
+  ['railway','townhall',0.86],['railway','racecourse',1.38],
+  ['townhall','ukkadam',0.74],['townhall','rspuram',2.22],
+  ['ukkadam','selvapuram',2.59],['ukkadam','kuniyamuthur',3.43],['ukkadam','podanur',2.49],
+  ['selvapuram','perur',3.54],['selvapuram','rspuram',2.44],
+  ['rspuram','saibaba',3.62],['rspuram','vadavalli',5.72],
+  ['saibaba','kavundampalayam',2.32],['saibaba','vadavalli',5.99],
+  ['kavundampalayam','thudiyalur',3.69],['kavundampalayam','ganapathy',2.50],
+  ['thudiyalur','saravanampatti',9.29],
+  ['ganapathy','vilankurichi',5.04],['ganapathy','saravanampatti',6.80],
+  ['saravanampatti','vilankurichi',3.92],['saravanampatti','kalapatti',6.84],
+  ['vilankurichi','peelamedu',6.38],
+  ['kalapatti','airport',2.60],
+  ['lakshmimills','racecourse',2.46],['lakshmimills','peelamedu',4.03],
+  ['racecourse','ramanathapuram',1.69],
+  ['ramanathapuram','singanallur',6.16],['ramanathapuram','podanur',3.95],
+  ['peelamedu','psgtech',0.41],['peelamedu','singanallur',5.57],
+  ['psgtech','hopecollege',3.57],
+  ['hopecollege','airport',4.40],['hopecollege','singanallur',7.43],
+  ['singanallur','ondipudur',2.23],
+  ['ondipudur','airport',8.16],
+  ['kuniyamuthur','kovaipudur',4.00],['kuniyamuthur','podanur',2.16],['kuniyamuthur','eachanari',5.84],
+  ['podanur','eachanari',4.05],
+  ['perur','vadavalli',9.74],
+  ['vadavalli','bharathiar',2.28],
+  ['bharathiar','marudhamalai',3.31],
+];
+
+const nodeById = Object.fromEntries(NODES.map(n => [n.id, n]));
+const adj = {};
+NODES.forEach(n => adj[n.id] = []);
+EDGES.forEach(([u, v, w], ei) => {
+  adj[u].push({ to: v, w, ei });
+  adj[v].push({ to: u, w, ei });
+});
+Object.values(adj).forEach(l => l.sort((a, b) => a.to.localeCompare(b.to)));
+
+// ---------------- Layout: geographic positions scaled to screen (north = up) ----------------
+const svg = document.getElementById('svg');
+const NS = 'http://www.w3.org/2000/svg';
+let W = 0, H = 0;
+const pos = {};
+
+function computeLayout() {
+  W = svg.clientWidth; H = svg.clientHeight;
+  const pad = 60;
+  const lats = NODES.map(n => n.lat), lngs = NODES.map(n => n.lng);
+  const minLat = Math.min(...lats), maxLat = Math.max(...lats);
+  const minLng = Math.min(...lngs), maxLng = Math.max(...lngs);
+  NODES.forEach(n => {
+    if (pos[n.id] && pos[n.id].dragged) return; // keep user-dragged positions
+    pos[n.id] = {
+      x: pad + (n.lng - minLng) / (maxLng - minLng) * (W - 2 * pad),
+      y: pad + (maxLat - n.lat) / (maxLat - minLat) * (H - 2 * pad),
+      dragged: false,
+    };
+  });
+}
+
+// ---------------- Render ----------------
+let edgeEls = [], labelEls = [], nodeEls = {};
+
+function render() {
+  svg.innerHTML = '';
+  edgeEls = []; labelEls = []; nodeEls = {};
+
+  // edges + weight labels
+  EDGES.forEach(([u, v, w], ei) => {
+    const line = document.createElementNS(NS, 'line');
+    line.setAttribute('class', 'edge');
+    svg.appendChild(line);
+    edgeEls[ei] = line;
+
+    const label = document.createElementNS(NS, 'text');
+    label.setAttribute('class', 'wlabel');
+    label.textContent = w.toFixed(1);
+    svg.appendChild(label);
+    labelEls[ei] = label;
+  });
+
+  // nodes
+  NODES.forEach(n => {
+    const g = document.createElementNS(NS, 'g');
+    g.setAttribute('class', 'node');
+    g.dataset.id = n.id;
+
+    const c = document.createElementNS(NS, 'circle');
+    c.setAttribute('r', 13);
+    g.appendChild(c);
+
+    const t = document.createElementNS(NS, 'text');
+    t.setAttribute('dy', -19);
+    t.textContent = n.name;
+    g.appendChild(t);
+
+    const dv = document.createElementNS(NS, 'text');
+    dv.setAttribute('class', 'dv');
+    dv.setAttribute('dy', 30);
+    g.appendChild(dv);
+
+    svg.appendChild(g);
+    nodeEls[n.id] = g;
+    makeDraggable(g, n.id);
+  });
+
+  updatePositions();
+}
+
+function updatePositions() {
+  EDGES.forEach(([u, v], ei) => {
+    const a = pos[u], b = pos[v];
+    edgeEls[ei].setAttribute('x1', a.x); edgeEls[ei].setAttribute('y1', a.y);
+    edgeEls[ei].setAttribute('x2', b.x); edgeEls[ei].setAttribute('y2', b.y);
+    labelEls[ei].setAttribute('x', (a.x + b.x) / 2);
+    labelEls[ei].setAttribute('y', (a.y + b.y) / 2 - 4);
+  });
+  NODES.forEach(n => {
+    nodeEls[n.id].setAttribute('transform', `translate(${pos[n.id].x},${pos[n.id].y})`);
+  });
+}
+
+// drag support
+function makeDraggable(g, id) {
+  let dragging = false;
+  g.addEventListener('pointerdown', e => {
+    dragging = true;
+    g.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  });
+  g.addEventListener('pointermove', e => {
+    if (!dragging) return;
+    const r = svg.getBoundingClientRect();
+    pos[id].x = Math.max(20, Math.min(W - 20, e.clientX - r.left));
+    pos[id].y = Math.max(20, Math.min(H - 20, e.clientY - r.top));
+    pos[id].dragged = true;
+    updatePositions();
+  });
+  g.addEventListener('pointerup', () => dragging = false);
+}
+
+window.addEventListener('resize', () => { computeLayout(); updatePositions(); });
+
+// ---------------- Algorithms → event list for animation ----------------
+// events: {type:'visit', node, from(ei), dist?} | {type:'frontier', items:[...]}
+function runBFS(src, dst) {
+  const events = [], parent = { [src]: null }, parentEdge = {}, visited = new Set([src]);
+  const q = [src];
+  while (q.length) {
+    const u = q.shift();
+    events.push({ type: 'visit', node: u, viaEdge: parentEdge[u] ?? -1, frontier: [...q] });
+    if (u === dst) break;
+    for (const { to, ei } of adj[u]) {
+      if (!visited.has(to)) {
+        visited.add(to); parent[to] = u; parentEdge[to] = ei;
+        q.push(to);
+      }
+    }
+    events[events.length - 1].frontier = [...q];
+  }
+  return { events, parent };
+}
+
+function runDFS(src, dst) {
+  const events = [], parent = { [src]: null }, parentEdge = {}, visited = new Set();
+  const stack = [src];
+  while (stack.length) {
+    const u = stack.pop();
+    if (visited.has(u)) continue;
+    visited.add(u);
+    events.push({ type: 'visit', node: u, viaEdge: parentEdge[u] ?? -1, frontier: [] });
+    if (u === dst) break;
+    const nbrs = adj[u].filter(({ to }) => !visited.has(to));
+    for (let i = nbrs.length - 1; i >= 0; i--) {
+      parent[nbrs[i].to] = u; parentEdge[nbrs[i].to] = nbrs[i].ei;
+      stack.push(nbrs[i].to);
+    }
+    events[events.length - 1].frontier = stack.filter(s => !visited.has(s));
+  }
+  return { events, parent };
+}
+
+function runDijkstra(src, dst) {
+  const events = [], parent = { [src]: null }, parentEdge = {};
+  const dist = Object.fromEntries(NODES.map(n => [n.id, Infinity]));
+  dist[src] = 0;
+  const done = new Set();
+  while (true) {
+    let u = null, best = Infinity;
+    for (const n of NODES) if (!done.has(n.id) && dist[n.id] < best) { best = dist[n.id]; u = n.id; }
+    if (u === null) break;
+    done.add(u);
+    const frontier = NODES.filter(n => !done.has(n.id) && dist[n.id] < Infinity)
+      .sort((a, b) => dist[a.id] - dist[b.id]).map(n => n.id);
+    events.push({ type: 'visit', node: u, viaEdge: parentEdge[u] ?? -1, dist: dist[u], frontier,
+      dists: { ...dist } });
+    if (u === dst) break;
+    for (const { to, w, ei } of adj[u]) {
+      if (!done.has(to) && dist[u] + w < dist[to]) {
+        dist[to] = dist[u] + w; parent[to] = u; parentEdge[to] = ei;
+      }
+    }
+  }
+  return { events, parent };
+}
+
+function runAStar(src, dst) {
+  const hav = (a, b) => { // straight-line km between two nodes (heuristic)
+    const R = 6371, rad = d => d * Math.PI / 180;
+    const A = nodeById[a], B = nodeById[b];
+    const dLat = rad(B.lat - A.lat), dLng = rad(B.lng - A.lng);
+    const h = Math.sin(dLat/2)**2 + Math.cos(rad(A.lat)) * Math.cos(rad(B.lat)) * Math.sin(dLng/2)**2;
+    return 2 * R * Math.asin(Math.sqrt(h));
+  };
+  const events = [], parent = { [src]: null }, parentEdge = {};
+  const g = Object.fromEntries(NODES.map(n => [n.id, Infinity]));
+  g[src] = 0;
+  const done = new Set();
+  while (true) {
+    let u = null, best = Infinity;
+    for (const n of NODES) {
+      if (!done.has(n.id) && g[n.id] < Infinity) {
+        const f = g[n.id] + hav(n.id, dst);
+        if (f < best) { best = f; u = n.id; }
+      }
+    }
+    if (u === null) break;
+    done.add(u);
+    const frontier = NODES.filter(n => !done.has(n.id) && g[n.id] < Infinity)
+      .sort((a, b) => (g[a.id] + hav(a.id, dst)) - (g[b.id] + hav(b.id, dst))).map(n => n.id);
+    // show f = g + h under each node
+    const fvals = {};
+    NODES.forEach(n => fvals[n.id] = g[n.id] < Infinity ? g[n.id] + hav(n.id, dst) : Infinity);
+    events.push({ type: 'visit', node: u, viaEdge: parentEdge[u] ?? -1, frontier, dists: fvals });
+    if (u === dst) break;
+    for (const { to, w, ei } of adj[u]) {
+      if (!done.has(to) && g[u] + w < g[to]) {
+        g[to] = g[u] + w; parent[to] = u; parentEdge[to] = ei;
+      }
+    }
+  }
+  return { events, parent };
+}
+
+function buildPath(parent, src, dst) {
+  if (!(dst in parent)) return null;
+  const path = [];
+  for (let cur = dst; cur !== null; cur = parent[cur]) path.unshift(cur);
+  return path[0] === src ? path : null;
+}
+
+// ---------------- UI ----------------
+const srcSel = document.getElementById('source');
+const dstSel = document.getElementById('destination');
+[...NODES].sort((a, b) => a.name.localeCompare(b.name)).forEach(n => {
+  srcSel.add(new Option(n.name, n.id));
+  dstSel.add(new Option(n.name, n.id));
+});
+srcSel.value = 'gandhipuram';
+dstSel.value = 'airport';
+
+let algo = 'bfs';
+const frontierTitles = { bfs: 'Queue (FIFO)', dfs: 'Stack (LIFO)', dijkstra: 'Priority queue (min-dist)', astar: 'Priority queue (min f = g + h)' };
+document.querySelectorAll('.algo-btn').forEach(btn => {
+  btn.onclick = () => {
+    document.querySelectorAll('.algo-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    algo = btn.dataset.algo;
+    document.getElementById('frontierTitle').textContent = frontierTitles[algo];
+  };
+});
+
+const speedInput = document.getElementById('speed');
+speedInput.oninput = () => document.getElementById('speedVal').textContent = speedInput.value + ' ms';
+
+let timers = [], running = false;
+
+function setNodeClass(id, cls) {
+  const keep = [];
+  if (id === srcSel.value) keep.push('src');
+  if (id === dstSel.value) keep.push('dst');
+  nodeEls[id].setAttribute('class', ['node', ...keep, ...(cls ? [cls] : [])].join(' '));
+}
+
+function clearAnimation() {
+  timers.forEach(t => clearTimeout(t));
+  timers = [];
+  running = false;
+  document.getElementById('visualizeBtn').disabled = false;
+  NODES.forEach(n => {
+    setNodeClass(n.id, null);
+    nodeEls[n.id].querySelector('.dv').textContent = '';
+  });
+  EDGES.forEach((_, ei) => {
+    edgeEls[ei].setAttribute('class', 'edge');
+    labelEls[ei].setAttribute('class', 'wlabel');
+  });
+  ['statVisited','statHops','statDist','statAlgo'].forEach(id => document.getElementById(id).textContent = '–');
+  document.getElementById('pathList').textContent = 'Pick source & destination, then hit Visualize.';
+  document.getElementById('compare').innerHTML = 'Runs all 4 algorithms after each visualization.';
+  document.getElementById('frontier').textContent = '–';
+  document.getElementById('status').textContent = '';
+}
+
+function markEndpoints() {
+  NODES.forEach(n => setNodeClass(n.id, null));
+}
+
+function visualize() {
+  if (running) return;
+  const src = srcSel.value, dst = dstSel.value;
+  if (src === dst) { document.getElementById('status').textContent = '⚠️ Source and destination must differ.'; return; }
+  clearAnimation();
+  running = true;
+  document.getElementById('visualizeBtn').disabled = true;
+
+  const names = { bfs: 'BFS', dfs: 'DFS', dijkstra: 'Dijkstra', astar: 'A*' };
+  document.getElementById('statAlgo').textContent = names[algo];
+  document.getElementById('status').textContent = '🔍 Exploring…';
+
+  const ALGOS = { bfs: runBFS, dfs: runDFS, dijkstra: runDijkstra, astar: runAStar };
+  const { events, parent } = ALGOS[algo](src, dst);
+  const path = buildPath(parent, src, dst);
+  const delay = +speedInput.value;
+
+  events.forEach((ev, i) => {
+    timers.push(setTimeout(() => {
+      // mark visited node + edge used to reach it
+      setNodeClass(ev.node, 'visited');
+      if (ev.viaEdge >= 0) {
+        edgeEls[ev.viaEdge].setAttribute('class', 'edge explored');
+        labelEls[ev.viaEdge].setAttribute('class', 'wlabel explored');
+      }
+      // frontier highlight
+      NODES.forEach(n => {
+        const cur = nodeEls[n.id].getAttribute('class');
+        if (cur.includes('frontier')) setNodeClass(n.id, null);
+      });
+      ev.frontier.forEach(f => { if (f !== src && f !== dst) setNodeClass(f, 'frontier'); });
+      // dijkstra running distances
+      if (ev.dists) {
+        NODES.forEach(n => {
+          const d = ev.dists[n.id];
+          nodeEls[n.id].querySelector('.dv').textContent = (d < Infinity) ? d.toFixed(1) : '∞';
+        });
+      }
+      document.getElementById('statVisited').textContent = i + 1;
+      document.getElementById('frontier').textContent = ev.frontier.length
+        ? ev.frontier.map(f => nodeById[f].name + (ev.dists ? ` (${ev.dists[f].toFixed(1)})` : '')).join(', ')
+        : '(empty)';
+    }, i * delay));
+  });
+
+  // final path
+  const after = events.length * delay + 300;
+  timers.push(setTimeout(() => {
+    if (!path) {
+      document.getElementById('status').textContent = '❌ No route found!';
+      running = false; document.getElementById('visualizeBtn').disabled = false;
+      return;
+    }
+    let total = 0;
+    for (let i = 1; i < path.length; i++) {
+      const e = adj[path[i-1]].find(x => x.to === path[i]);
+      total += e.w;
+    }
+    path.forEach((id, i) => {
+      timers.push(setTimeout(() => {
+        setNodeClass(id, 'path');
+        if (i > 0) {
+          const e = adj[path[i-1]].find(x => x.to === id);
+          edgeEls[e.ei].setAttribute('class', 'edge path');
+          labelEls[e.ei].setAttribute('class', 'wlabel path');
+        }
+        if (i === path.length - 1) {
+          document.getElementById('status').textContent = '✅ Route found!';
+          document.getElementById('statHops').textContent = path.length;
+          document.getElementById('statDist').textContent = total.toFixed(2) + ' km';
+          document.getElementById('pathList').innerHTML =
+            path.map(p => nodeById[p].name).join(' <span style="color:#a78bfa">→</span> ');
+          running = false;
+          document.getElementById('visualizeBtn').disabled = false;
+          runComparison(src, dst);
+        }
+      }, i * 160));
+    });
+  }, after));
+}
+
+function runComparison(src, dst) {
+  const ALGOS = [['BFS', runBFS], ['DFS', runDFS], ['Dijkstra', runDijkstra], ['A*', runAStar]];
+  const names = { bfs: 'BFS', dfs: 'DFS', dijkstra: 'Dijkstra', astar: 'A*' };
+  const rows = ALGOS.map(([name, fn]) => {
+    const { events, parent } = fn(src, dst);
+    const path = buildPath(parent, src, dst);
+    let dist = 0;
+    if (path) for (let i = 1; i < path.length; i++) dist += adj[path[i-1]].find(x => x.to === path[i]).w;
+    return { name, explored: events.length, dist, hops: path ? path.length : 0 };
+  });
+  const bestDist = Math.min(...rows.filter(r => r.dist > 0).map(r => r.dist));
+  document.getElementById('compare').innerHTML = `
+    <table class="cmp-table">
+      <tr><th>Algo</th><th>Explored</th><th>Stops</th><th>Dist (km)</th></tr>
+      ${rows.map(r => `
+        <tr class="${Math.abs(r.dist - bestDist) < 0.005 ? 'best' : ''} ${r.name === names[algo] ? 'current' : ''}">
+          <td>${r.name}${r.name === names[algo] ? ' ◀' : ''}</td>
+          <td>${r.explored}</td>
+          <td>${r.hops}</td>
+          <td>${r.dist ? r.dist.toFixed(2) : '—'}</td>
+        </tr>`).join('')}
+    </table>
+    <div style="margin-top:6px;font-size:10px;color:#64748b">Green = shortest distance. Fewer explored = smarter search — watch A* beat Dijkstra.</div>`;
+}
+
+document.getElementById('visualizeBtn').onclick = visualize;
+document.getElementById('resetBtn').onclick = clearAnimation;
+srcSel.onchange = () => { clearAnimation(); markEndpoints(); };
+dstSel.onchange = () => { clearAnimation(); markEndpoints(); };
+
+// boot
+computeLayout();
+render();
+markEndpoints();
+</script>
+</body>
+</html>
